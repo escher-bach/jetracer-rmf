@@ -1,8 +1,8 @@
 # Jetracer RMF
 
 Run Open-RMF, the Jetracer fleet adapter, the rmf-web API and the lab dashboard
-together in one Docker container. Robot bridges connect through an existing
-Zenoh router; its address is configured in `.env`.
+together in one Docker container, alongside a Zenoh router that the robot
+bridges connect to on this host's port 7447.
 
 The adapter discovers `jetracer_<name>` namespaces from their TF streams and
 allocates the five configured parking spaces. This repository includes the
@@ -20,16 +20,19 @@ cd jetracer-rmf
 cp .env.example .env
 ```
 
-In `.env`, set the existing robot router's address:
+Compose starts the Zenoh router (`zenoh-router`, eclipse/zenoh 1.5.0) and
+publishes it on port 7447. On each robot, point its bridge at this Docker
+host's LAN IP (`tcp/<host-ip>:7447`) and allow inbound TCP 7447 through the
+host firewall. The fleet adapter reaches the router over the Compose network,
+so `.env` needs no change.
+
+To use an external site router instead, set its address in `.env`:
 
 ```dotenv
 ZENOH_ROUTER_ENDPOINT=tcp/192.168.1.10:7447
 ```
 
-For a router on the Docker host, the default `tcp/host.docker.internal:7447`
-may be used if the router listens on an interface reachable by Docker.
-`127.0.0.1` would refer to the container itself. For a router running inside
-WSL, use its reachable host/LAN endpoint if the Docker gateway cannot reach it.
+and stop the bundled one, or move it off the port with `ZENOH_PORT`.
 
 ```sh
 docker compose up -d --build --wait --wait-timeout 180
@@ -46,7 +49,9 @@ connections all use the dashboard's origin.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ZENOH_ROUTER_ENDPOINT` | `tcp/host.docker.internal:7447` | Router used by the existing robot bridges |
+| `ZENOH_ROUTER_ENDPOINT` | `tcp/zenoh-router:7447` | Router the fleet adapter connects to (bundled by default) |
+| `ZENOH_PORT` | `7447` | Host port the bundled router is published on |
+| `ZENOH_BIND_ADDRESS` | `0.0.0.0` | Host interface for the router's published port |
 | `WEB_PORT` | `8080` | Published dashboard/API port |
 | `WEB_BIND_ADDRESS` | `0.0.0.0` | Host interface for the published port |
 | `RMF_PUBLIC_URL` | `http://localhost:8080` | Browser-facing origin; match the chosen host/port |
@@ -59,8 +64,8 @@ After changing runtime settings, run `docker compose up -d --wait` to recreate
 the container. No rebuild is needed. Rebuild after changing sources or
 `RMF_WEB_REF`.
 
-Robot Nav2/localization, namespaced Zenoh bridges and the site router must
-already be running. Robot IP addresses are unnecessary here because the
+Robot Nav2/localization and namespaced Zenoh bridges must already be running
+(or start later; they connect when ready). Robot IP addresses are unnecessary here because the
 router carries their namespaced traffic. This build pins the Python Zenoh
 client to 1.5.0 to match the project's bridges.
 

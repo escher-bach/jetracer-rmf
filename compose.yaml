@@ -1,6 +1,25 @@
 name: jetracer-rmf
 
 services:
+  # Site Zenoh router. Robot bridges dial tcp/<this host's LAN IP>:7447 and
+  # the fleet adapter reaches it over the Compose network, so no router has to
+  # be started by hand on the host. Version matches the adapter's pinned
+  # Python Zenoh client and the robot bridges (1.5.0).
+  zenoh-router:
+    image: ${ZENOH_ROUTER_IMAGE:-eclipse/zenoh:1.5.0}
+    command:
+      - --listen
+      - tcp/0.0.0.0:7447
+      - --no-multicast-scouting
+    ports:
+      - "${ZENOH_BIND_ADDRESS:-0.0.0.0}:${ZENOH_PORT:-7447}:7447"
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
   rmf:
     image: ${RMF_IMAGE:-jetracer-rmf:jazzy}
     build:
@@ -9,12 +28,17 @@ services:
       args:
         RMF_WEB_REF: ${RMF_WEB_REF:-dbee3f9e27ba2f9313db68078428754b715bf0ba}
     environment:
-      ZENOH_ROUTER_ENDPOINT: ${ZENOH_ROUTER_ENDPOINT:?Set ZENOH_ROUTER_ENDPOINT in .env}
+      # Defaults to the bundled router; point it elsewhere only to use an
+      # external site router instead.
+      ZENOH_ROUTER_ENDPOINT: ${ZENOH_ROUTER_ENDPOINT:-tcp/zenoh-router:7447}
       RMF_PUBLIC_URL: ${RMF_PUBLIC_URL:-http://localhost:8080}
       ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-52}
       TZ: ${TZ:-Asia/Kolkata}
     ports:
       - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_PORT:-8080}:8080"
+    depends_on:
+      zenoh-router:
+        condition: service_started
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
